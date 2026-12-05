@@ -1,0 +1,8 @@
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/jukebox/*"
+  to = "/.netlify/functions/jukebox/:splat"
+  status = 200
