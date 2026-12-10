@@ -141,7 +141,8 @@ export default async (request) => {
     });
     const data = await tokenResponse.json().catch(() => ({}));
     if (!tokenResponse.ok || !data.refresh_token) return new Response("Spotify-forbindelsen fejlede. Tjek nøgler og Redirect URI i Spotify Developer Dashboard.", { status: 502, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-    await getStore(STORE_NAME).then(store => store.setJSON(SPOTIFY_AUTH_KEY, { refreshToken: data.refresh_token, connectedAt: new Date().toISOString() }));
+    const store = getStore(STORE_NAME);
+    await store.setJSON(SPOTIFY_AUTH_KEY, { refreshToken: data.refresh_token, connectedAt: new Date().toISOString() });
     return new Response('<!doctype html><meta charset="utf-8"><title>Spotify forbundet</title><p>Spotify er forbundet. Gå tilbage til jukeboxen og prøv igen.</p><a href="/#jukebox">Tilbage til jukeboxen</a>', { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
 
