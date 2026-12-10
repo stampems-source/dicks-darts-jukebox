@@ -212,10 +212,11 @@ export default async (request) => {
       });
       if (!queued.ok) {
         const err = await queued.json().catch(() => ({})), reason = err.error?.reason;
-        if (queued.status === 404 || reason === "NO_ACTIVE_DEVICE") return json({ error: "Spotify kan ikke finde en aktiv afspiller. Start Spotify på din enhed, og prøv igen." }, 409);
-        if (queued.status === 403) return json({ error: "Spotify afviste køen. Tjek at kontoen har Premium, og forbind Spotify igen." }, 403);
-        if (queued.status === 401) return json({ error: "Spotify-forbindelsen er udløbet. Arrangøren skal forbinde Spotify igen." }, 401);
-        return json({ error: `Spotify kunne ikke sætte sangen i kø (${queued.status}). Prøv igen.` }, queued.status >= 400 && queued.status < 600 ? queued.status : 502);
+        const spotifyMessage = typeof err.error?.message === "string" ? err.error.message : "";
+        if (queued.status === 404 || reason === "NO_ACTIVE_DEVICE") return json({ error: "Spotify kan ikke finde en aktiv afspiller. Start Spotify på din enhed, og prøv igen.", spotifyMessage, reason }, 409);
+        if (queued.status === 403) return json({ error: "Spotify afviste køen. Tjek at kontoen har Premium, og forbind Spotify igen.", spotifyMessage, reason }, 403);
+        if (queued.status === 401) return json({ error: "Spotify-forbindelsen er udløbet. Arrangøren skal forbinde Spotify igen.", spotifyMessage, reason }, 401);
+        return json({ error: `Spotify kunne ikke sætte sangen i kø (${queued.status}). ${spotifyMessage || "Prøv igen."}`, spotifyMessage, reason }, queued.status >= 400 && queued.status < 600 ? queued.status : 502);
       }
       if (requests.some(item => item.uri === track.uri)) return json({ ok: true, duplicate: true, queued: true, requests });
       const item = {
