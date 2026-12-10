@@ -306,6 +306,22 @@ footer{text-align:center;color:var(--muted);font-style:italic;font-size:.85rem;p
 <h2>JukeBoxen</h2>
 <p class="placeholder">Find din sang, og send den ind på festens fælles ønskeliste!</p>
 
+<div id="jukebox-login" class="detail-card" style="max-width:480px;margin:18px auto">
+<h3 style="margin-top:0">LOG IND TIL JUKEBOXEN</h3>
+<p>Brug festens adgangskode for at søge og ønske sange.</p>
+<form id="jukebox-login-form" style="display:flex;gap:8px;flex-wrap:wrap">
+<label for="jukebox-password" style="position:absolute;left:-10000px">Adgangskode</label>
+<input id="jukebox-password" type="password" autocomplete="current-password" required placeholder="Adgangskode" style="flex:1;min-width:190px;background:#171513;border:1px solid #8a6a4a;color:var(--cream);padding:13px;font:1rem Georgia,serif">
+<button type="submit" class="menu-item" style="width:auto;flex:0 0 auto;background:var(--orange);color:#171513;border-color:var(--orange);font-weight:bold">LOG IND</button>
+</form>
+<p id="jukebox-login-status" class="menu-note" aria-live="polite">Adgangskoden får du af arrangøren.</p>
+</div>
+
+<div id="jukebox-content" hidden>
+<div style="text-align:right"><button type="button" class="back" onclick="logoutJukebox()">LOG UD</button></div>
+<div id="jukebox-content" hidden>
+<div style="text-align:right"><button type="button" class="back" onclick="logoutJukebox()">LOG UD</button></div>
+
 <div class="menu-category">
 <h3>SØG I JUKEBOXEN</h3>
 <div class="detail-card">
@@ -344,6 +360,7 @@ footer{text-align:center;color:var(--muted);font-style:italic;font-size:.85rem;p
 <a class="menu-item" href="#food">AFTENSMAD MENU <span>›</span></a>
 </div>
 </div>
+</div>
 </section>
 <section id="memories" class="page"><a class="back" href="#home">← TILBAGE TIL FORSIDEN</a><h2>Del minderne</h2><div class="placeholder">Her kan gæsterne dele billeder og minder fra festen.</div></section>
 </main><script>
@@ -364,6 +381,53 @@ function playPinkPanther() {
 
 
 const JUKEBOX_API = "/.netlify/functions/jukebox";
+
+async function checkJukeboxSession() {
+  try {
+    const response = await fetch(JUKEBOX_API + "?action=session");
+    const data = await response.json();
+    setJukeboxAuthenticated(Boolean(response.ok && data.authenticated));
+  } catch {
+    setJukeboxAuthenticated(false);
+  }
+}
+
+function setJukeboxAuthenticated(authenticated) {
+  document.getElementById("jukebox-login").hidden = authenticated;
+  document.getElementById("jukebox-content").hidden = !authenticated;
+  if (authenticated) loadJukeboxRequests();
+}
+
+async function loginJukebox(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const status = document.getElementById("jukebox-login-status");
+  const password = document.getElementById("jukebox-password");
+  const button = form.querySelector("button[type=submit]");
+  button.disabled = true;
+  status.textContent = "Logger ind …";
+  try {
+    const response = await fetch(JUKEBOX_API + "?action=login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: password.value })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Login mislykkedes.");
+    form.reset();
+    status.textContent = "Du er logget ind.";
+    setJukeboxAuthenticated(true);
+  } catch (error) {
+    status.textContent = error.message || "Login mislykkedes. Prøv igen.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function logoutJukebox() {
+  await fetch(JUKEBOX_API + "?action=logout", { method: "POST" }).catch(() => {});
+  setJukeboxAuthenticated(false);
+  document.getElementById("jukebox-login-status").textContent = "Du er logget ud. Adgangskoden får du af arrangøren.";
+}
 
 async function searchJukebox(event) {
   event.preventDefault();
@@ -441,6 +505,7 @@ async function loadJukeboxRequests() {
   } catch (error) { status.textContent = error.message || "Kunne ikke hente ønskelisten."; }
 }
 
-document.addEventListener("DOMContentLoaded", loadJukeboxRequests);
+document.getElementById("jukebox-login-form").addEventListener("submit", loginJukebox);
+document.addEventListener("DOMContentLoaded", checkJukeboxSession);
 
 </script></body></html>
