@@ -1,17 +1,43 @@
 import { getStore } from "@netlify/blobs";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 const STORE_NAME = "dicks-darts-jukebox";
 const LIST_KEY = "requests";
+const SESSION_COOKIE = "jukebox_session";
+const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "Content-Type"
   }
 });
+
+function cookieValue(request, name) {
+  const cookies = request.headers.get("cookie") || "";
+  const match = cookies.split(";").map(part => part.trim()).find(part => part.startsWith(`${name}=`));
+  return match ? match.slice(name.length + 1) : "";
+}
+
+function sign(value, secret) {
+  return createHmac("sha256", secret).update(value).digest("base64url");
+}
+
+function isAuthenticated(request) {
+  const secret = process.env.JUKEBOX_SESSION_SECRET;
+  if (!secret) return false;
+  const token = cookieValue(request, SESSION_COOKIE);
+  const [expiresAt, signature, extra] = token.split(".");
+  if (!expiresAt || !signature || extra || !/^\d+$/.test(expiresAt) || Number(expiresAt) < Date.now()) return false;
+  const expected = sign(expiresAt, secret);
+  const providedBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  return providedBuffer.length === expectedBuffer.length && timingSafeEqual(providedBuffer, expectedBuffer);
+}
+
+function sessionCookie(value, maxAge, secure = true) {
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=${maxAge}`;
+}
 
 async function getSpotifyToken() {
   const id = process.env.SPOTIFY_CLIENT_ID;
@@ -32,9 +58,46 @@ async function getSpotifyToken() {
 }
 
 export default async (request) => {
-  if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "list";
+
+  if (request.method === "POST" && action === "login") {
+    const password = process.env.JUKEBOX_PASSWORD;
+    const secret = process.env.JUKEBOX_SESSION_SECRET;
+    if (!password || !secret) return json({ error: "Login er ikke sat op endnu. Kontakt arrangøren." }, 503);
+    const origin = request.headers.get("origin");
+    if (origin && new URL(origin).host !== url.host) return json({ error: "Ugyldig anmodning." }, 403);
+    const body = await request.json().catch(() => ({}));
+    const supplied = typeof body.password === "string" ? body.password : "";
+    const suppliedBuffer = Buffer.from(supplied);
+    const expectedBuffer = Buffer.from(password);
+    const matches = suppliedBuffer.length === expectedBuffer.length && timingSafeEqual(suppliedBuffer, expectedBuffer);
+    if (!matches) return json({ error: "Forkert adgangskode. Prøv igen." }, 401);
+    const expiresAt = String(Date.now() + SESSION_TTL_SECONDS * 1000);
+    return new Response(JSON.stringify({ ok: true }), {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "set-cookie": sessionCookie(`${expiresAt}.${sign(expiresAt, secret)}`, SESSION_TTL_SECONDS, url.protocol === "https:")
+      }
+    });
+  }
+
+  if (request.method === "POST" && action === "logout") {
+    return new Response(JSON.stringify({ ok: true }), {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "set-cookie": sessionCookie("", 0, url.protocol === "https:")
+      }
+    });
+  }
+
+  if (request.method === "GET" && action === "session") {
+    return json({ authenticated: isAuthenticated(request) });
+  }
+
+  if (!isAuthenticated(request)) return json({ error: "Log ind for at bruge jukeboxen." }, 401);
 
   try {
     const store = getStore(STORE_NAME);
