@@ -205,9 +205,10 @@ export default async (request) => {
       if (!track.uri || !track.name || !track.artists) return json({ error: "Sangen mangler oplysninger." }, 400);
       const requests = await store.get(LIST_KEY, { type: "json" }) || [];
       const token = await spotifyOwnerToken(store);
-      const queued = await fetch("https://api.spotify.com/v1/me/player/queue", {
-        method: "POST", headers: { Authorization: `Bearer ${token}` },
-        body: new URLSearchParams({ uri: String(track.uri).slice(0, 200) })
+      const queueUrl = new URL("https://api.spotify.com/v1/me/player/queue");
+      queueUrl.searchParams.set("uri", String(track.uri).slice(0, 200));
+      const queued = await fetch(queueUrl, {
+        method: "POST", headers: { Authorization: `Bearer ${token}` }
       });
       if (!queued.ok) {
         const err = await queued.json().catch(() => ({})), reason = err.error?.reason;
