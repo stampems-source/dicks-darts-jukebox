@@ -376,6 +376,7 @@ header nav{grid-template-columns:repeat(2,minmax(0,1fr))}
 </section>
 <section id="memories" class="page"><a class="back" href="#home">← TILBAGE TIL FORSIDEN</a><h2>Del minderne</h2><div class="placeholder">Her kan gæsterne dele billeder og minder fra festen.</div></section>
 </main><script>
+window.addEventListener("pageshow",()=>{if(!location.hash||location.hash==="#home")window.scrollTo(0,0);});
 document.querySelector("header").append(document.querySelector("#home nav"));
 function openPage(id){document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));document.getElementById(id).classList.add("active");window.scrollTo(0,0);}
 function playPinkPanther() {
