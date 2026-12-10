@@ -320,6 +320,18 @@ footer{text-align:center;color:var(--muted);font-style:italic;font-size:.85rem;p
 <div style="text-align:right"><button type="button" class="back" onclick="logoutJukebox()">LOG UD</button></div>
 
 <div class="menu-category">
+<h3>FORBIND SPOTIFY (ARRANGØR)</h3>
+<div class="detail-card">
+<p class="menu-note">Forbind den Spotify-konto, der skal modtage sangene. Kontoen skal have Spotify Premium og være aktiv på en afspiller, når gæsterne ønsker musik.</p>
+<form id="jukebox-spotify-connect-form" onsubmit="connectJukeboxSpotify(event)" style="display:flex;gap:8px;flex-wrap:wrap">
+<input id="jukebox-admin-password" type="password" placeholder="Arrangørens adgangskode" autocomplete="current-password" required style="flex:1;min-width:190px;background:#171513;border:1px solid #8a6a4a;color:var(--cream);padding:13px;font:1rem Georgia,serif">
+<button type="submit" class="menu-item" style="width:auto;flex:0 0 auto;background:var(--orange);color:#171513;border-color:var(--orange);font-weight:bold">FORBIND SPOTIFY</button>
+</form>
+<p id="jukebox-spotify-status" class="menu-note" aria-live="polite">Kun arrangøren kan forbinde Spotify.</p>
+</div>
+</div>
+
+<div class="menu-category">
 <h3>SØG I JUKEBOXEN</h3>
 <div class="detail-card">
 <label for="jukebox-search" style="display:block;color:var(--muted);font:700 .78rem Arial,sans-serif;letter-spacing:.1em;margin-bottom:8px">SANG ELLER KUNSTNER</label>
@@ -378,6 +390,25 @@ function playPinkPanther() {
 
 
 const JUKEBOX_API = "/.netlify/functions/jukebox";
+
+async function connectJukeboxSpotify(event) {
+  event.preventDefault();
+  const status = document.getElementById("jukebox-spotify-status");
+  const button = event.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true; status.textContent = "Åbner Spotify …";
+  try {
+    const response = await fetch(JUKEBOX_API + "?action=spotify-auth", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: document.getElementById("jukebox-admin-password").value })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Spotify kunne ikke forbindes.");
+    window.location.assign(data.url);
+  } catch (error) {
+    status.textContent = error.message || "Spotify kunne ikke forbindes.";
+    button.disabled = false;
+  }
+}
 
 async function checkJukeboxSession() {
   try {
@@ -472,7 +503,7 @@ async function addJukeboxRequest(track, button) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Sangen kunne ikke tilføjes.");
     button.textContent = data.duplicate ? "✓" : "✓";
-    button.title = data.duplicate ? "Sangen er allerede ønsket" : "Tilføjet til ønskelisten";
+    button.title = data.duplicate ? "Sangen blev sat i Spotify-kø igen" : "Tilføjet til Spotify-køen";
     loadJukeboxRequests();
   } catch (error) { button.disabled = false; button.textContent = "+"; alert(error.message); }
 }
